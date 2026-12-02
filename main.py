@@ -193,6 +193,43 @@ plaza = pygame.transform.scale(
 	)
 )
 
+player_weapon_animation_layers = {}
+
+weapon_walk_down = []
+weapon_walk_left = []
+weapon_walk_right = []
+weapon_walk_up = []
+
+weapon_idle_down = []
+weapon_idle_left = []
+weapon_idle_right = []
+weapon_idle_up = []
+
+weapon_attack_down = []
+weapon_attack_left = []
+weapon_attack_right = []
+weapon_attack_up = []
+
+weapon_hurt_down = []
+weapon_hurt_left = []
+weapon_hurt_right = []
+weapon_hurt_up = []
+
+# Le corps du lvl 1 vient des planches Armor.
+# Les planches Sword sont superposées séparément.
+player1_run_sheet = pygame.image.load(
+    "Armor_lvl1_run_with_shadow.png"
+).convert_alpha()
+player1_idle_sheet = pygame.image.load(
+    "Armor_lvl1_idle_with_shadow.png"
+).convert_alpha()
+player1_attack_sheet = pygame.image.load(
+    "Armor_lvl1_attack_with_shadow.png"
+).convert_alpha()
+player1_hurt_sheet = pygame.image.load(
+    "Armor_lvl1_Hurt_with_shadow.png"
+).convert_alpha()
+
 walk_down = load_animation_row(player1_run_sheet, 0, PLAYER_SCALE, 8, 4)
 walk_left = load_animation_row(player1_run_sheet, 1, PLAYER_SCALE, 8, 4)
 walk_right = load_animation_row(player1_run_sheet, 2, PLAYER_SCALE, 8, 4)
@@ -303,6 +340,209 @@ scaled_dynamite = pygame.transform.scale(
 		int(dynamite_sprite.get_height() * DYNAMITE_SCALE)
 	)
 )
+
+def charger_animations_joueur(tier):
+    # Le lvl 1 utilise des planches Armor et Sword séparées.
+    # Les lvl 2 et 3 conservent les planches combinées classiques.
+    tier = int(tier)
+
+    if tier == 0:
+        split_specs = [
+            (
+                "Armor_lvl1_run_with_shadow.png",
+                "Sword_lvl1_run_with_shadow.png",
+                6,
+                (
+                    (0, walk_down, weapon_walk_down),
+                    (1, walk_left, weapon_walk_left),
+                    (2, walk_right, weapon_walk_right),
+                    (3, walk_up, weapon_walk_up),
+                ),
+            ),
+            (
+                "Armor_lvl1_idle_with_shadow.png",
+                "Sword_lvl1_idle_with_shadow.png",
+                12,
+                (
+                    (0, idle_down, weapon_idle_down),
+                    (1, idle_left, weapon_idle_left),
+                    (2, idle_right, weapon_idle_right),
+                    (3, idle_up, weapon_idle_up),
+                ),
+            ),
+            (
+                "Armor_lvl1_attack_with_shadow.png",
+                "Sword_lvl1_attack_with_shadow.png",
+                8,
+                (
+                    (0, attack_down, weapon_attack_down),
+                    (1, attack_left, weapon_attack_left),
+                    (2, attack_right, weapon_attack_right),
+                    (3, attack_up, weapon_attack_up),
+                ),
+            ),
+            (
+                "Armor_lvl1_Hurt_with_shadow.png",
+                "Sword_lvl1_Hurt_with_shadow.png",
+                5,
+                (
+                    (0, hurt_down, weapon_hurt_down),
+                    (1, hurt_left, weapon_hurt_left),
+                    (2, hurt_right, weapon_hurt_right),
+                    (3, hurt_up, weapon_hurt_up),
+                ),
+            ),
+        ]
+
+        staged_frames = []
+        split_assets_valid = True
+
+        for armor_file, sword_file, columns, row_targets in split_specs:
+            if not (
+                os.path.exists(armor_file)
+                and os.path.exists(sword_file)
+            ):
+                split_assets_valid = False
+                break
+
+            try:
+                armor_sheet = pygame.image.load(
+                    armor_file
+                ).convert_alpha()
+                sword_sheet = pygame.image.load(
+                    sword_file
+                ).convert_alpha()
+            except (pygame.error, OSError):
+                split_assets_valid = False
+                break
+
+            if (
+                armor_sheet.get_size() != sword_sheet.get_size()
+                or armor_sheet.get_width() % columns != 0
+                or armor_sheet.get_height() % 4 != 0
+            ):
+                split_assets_valid = False
+                break
+
+            for row, body_target, weapon_target in row_targets:
+                body_frames = load_animation_row(
+                    armor_sheet, row, PLAYER_SCALE, columns, 4
+                )
+                weapon_frames = load_animation_row(
+                    sword_sheet, row, PLAYER_SCALE, columns, 4
+                )
+
+                if (
+                    len(body_frames) != len(weapon_frames)
+                    or any(
+                        body.get_size() != weapon.get_size()
+                        for body, weapon in zip(
+                            body_frames, weapon_frames
+                        )
+                    )
+                ):
+                    split_assets_valid = False
+                    break
+
+                staged_frames.append(
+                    (
+                        body_target,
+                        weapon_target,
+                        body_frames,
+                        weapon_frames,
+                    )
+                )
+
+            if not split_assets_valid:
+                break
+
+        if split_assets_valid and len(staged_frames) == 16:
+            player_weapon_animation_layers.clear()
+
+            for (
+                body_target,
+                weapon_target,
+                body_frames,
+                weapon_frames,
+            ) in staged_frames:
+                body_target[:] = body_frames
+                weapon_target[:] = weapon_frames
+
+                # Relie chaque animation du corps à son animation d’épée.
+                player_weapon_animation_layers[id(body_target)] = (
+                    weapon_target
+                )
+
+            return True
+
+    # Repli sur les planches classiques pour les lvl 2 et 3,
+    # ou si une planche séparée du lvl 1 manque.
+    sprite_tier = tier + 1
+    prefix = f"Swordsman_lvl{sprite_tier}_"
+
+    files = {
+        "run": prefix + "Run_with_shadow.png",
+        "idle": prefix + "Idle_with_shadow.png",
+        "attack": prefix + "attack_with_shadow.png",
+        "hurt": prefix + "Hurt_with_shadow.png",
+    }
+
+    if not all(os.path.exists(filename) for filename in files.values()):
+        return False
+
+    try:
+        run_sheet = pygame.image.load(files["run"]).convert_alpha()
+        idle_sheet = pygame.image.load(files["idle"]).convert_alpha()
+        attack_sheet = pygame.image.load(files["attack"]).convert_alpha()
+        hurt_sheet = pygame.image.load(files["hurt"]).convert_alpha()
+    except (pygame.error, OSError):
+        return False
+
+    player_weapon_animation_layers.clear()
+
+    for row, frames in (
+        (0, walk_down),
+        (1, walk_left),
+        (2, walk_right),
+        (3, walk_up),
+    ):
+        frames[:] = load_animation_row(
+            run_sheet, row, PLAYER_SCALE, 8, 4
+        )
+
+    for row, frames in (
+        (0, idle_down),
+        (1, idle_left),
+        (2, idle_right),
+        (3, idle_up),
+    ):
+        frames[:] = load_animation_row(
+            idle_sheet, row, PLAYER_SCALE, 12, 4
+        )
+
+    for row, frames in (
+        (0, attack_down),
+        (1, attack_left),
+        (2, attack_right),
+        (3, attack_up),
+    ):
+        frames[:] = load_animation_row(
+            attack_sheet, row, PLAYER_SCALE, 8, 4
+        )
+
+    for row, frames in (
+        (0, hurt_down),
+        (1, hurt_left),
+        (2, hurt_right),
+        (3, hurt_up),
+    ):
+        frames[:] = load_animation_row(
+            hurt_sheet, row, PLAYER_SCALE, 5, 4
+        )
+
+    return True
+
+    
 
 orc_animations = {
 	"down": orc1_walk_down,
@@ -500,7 +740,7 @@ def charger_animations_joueur(tier):
 	for row, liste in ((0, hurt_down), (1, hurt_left), (2, hurt_right), (3, hurt_up)):
 		liste[:] = load_animation_row(hurt_sheet, row, PLAYER_SCALE, 5, 4)
 	return True
-
+charger_animations_joueur(player.equipment_level)
 def icone_armure(tier):
 	# Icone de l'offre dans la boutique : le PNG defini dans
 	# settings (ARMOR_ICON_FILE_1/2) s'il existe, sinon un simple
@@ -1004,6 +1244,7 @@ def reinitialiser_partie():
 	player.inventory_slots = 3
 	player.level = 0
 	player.equipment_level = 0
+	charger_animations_joueur(0)
 	player.equipped_armor_item = None
 	player.recompute_max_hp()
 	player.hp = player.max_hp
@@ -2803,9 +3044,25 @@ while run == True :
 				# le sprite debout ne s'affiche plus
 				pass
 			if game_state == "house":
-				player_system.draw_player(house.interior_surface, player, hurt_up, hurt_down, hurt_left, hurt_right)
+				player_system.draw_player(
+    			game_surface,
+    			player,
+    			hurt_up,
+    hurt_down,
+    hurt_left,
+    hurt_right,
+    player_weapon_animation_layers,
+)
 			elif game_state == "chapel":
-				player_system.draw_player(chapel_interior.interior_surface, player, hurt_up, hurt_down, hurt_left, hurt_right)
+				player_system.draw_player(
+    game_surface,
+    player,
+    hurt_up,
+    hurt_down,
+    hurt_left,
+    hurt_right,
+    player_weapon_animation_layers,
+)
 				if divinity_purchase and divinity_purchase["phase"] == "spell":
 					# Effet de sortilege de l'achat, au-dessus de l'autel
 					# (meme rendu que l'effet de messe, sans lien avec elle)
@@ -2821,7 +3078,15 @@ while run == True :
 						chapel_interior.interior_surface.blit(fx, fx_rect)
 			elif not mort_en_cours:
 				# l'animation de mort REMPLACE le sprite debout
-				player_system.draw_player(game_surface, player, hurt_up, hurt_down, hurt_left, hurt_right)
+				player_system.draw_player(
+    game_surface,
+    player,
+    hurt_up,
+    hurt_down,
+    hurt_left,
+    hurt_right,
+    player_weapon_animation_layers,
+)
 
 		elif entity_type == "enemy":
 			sprite = entity.current_animation[entity.current_frame]

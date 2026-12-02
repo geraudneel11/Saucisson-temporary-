@@ -111,27 +111,61 @@ def update_hurt(player, hurt_up, hurt_down, hurt_left, hurt_right):
             player.current_animation = hurt_right
 
 
-def draw_player(surface, player, hurt_up, hurt_down, hurt_left,
-                hurt_right):
-    sprite_rect = player.current_animation[
-        player.current_frame].get_rect(midbottom=(
-            player.rect.centerx,
-            player.rect.bottom + PLAYER_SPRITE_OFFSET_Y))
+def draw_player(
+    surface,
+    player,
+    hurt_up,
+    hurt_down,
+    hurt_left,
+    hurt_right,
+    weapon_animation_layers=None,
+):
+    if not player.current_animation:
+        return
+
+    frame_index = max(
+        0,
+        min(
+            int(player.current_frame),
+            len(player.current_animation) - 1,
+        ),
+    )
+    player.current_frame = frame_index
+
+    anchor = (
+        player.rect.centerx,
+        player.rect.bottom + PLAYER_SPRITE_OFFSET_Y,
+    )
+
     if player.state == "hurt":
         if player.direction == "up":
-            sprite = hurt_up[player.current_frame]
+            sprite = hurt_up[frame_index]
         elif player.direction == "down":
-            sprite = hurt_down[player.current_frame]
+            sprite = hurt_down[frame_index]
         elif player.direction == "left":
-            sprite = hurt_left[player.current_frame]
+            sprite = hurt_left[frame_index]
         else:
-            sprite = hurt_right[player.current_frame]
+            sprite = hurt_right[frame_index]
     else:
-        player.current_frame = min(
-            player.current_frame,
-            len(player.current_animation) - 1)
-        sprite = player.current_animation[player.current_frame]
-    surface.blit(sprite, sprite_rect)
+        sprite = player.current_animation[frame_index]
+
+    # Dessine le corps.
+    surface.blit(sprite, sprite.get_rect(midbottom=anchor))
+
+    # Dessine l’arme à la même position et sur la même frame.
+    if weapon_animation_layers:
+        weapon_frames = weapon_animation_layers.get(
+            id(player.current_animation)
+        )
+
+        if weapon_frames:
+            weapon_frame = weapon_frames[
+                min(frame_index, len(weapon_frames) - 1)
+            ]
+            #surface.blit(
+                #weapon_frame,
+                #weapon_frame.get_rect(midbottom=anchor),
+            #)
 
 
 def start_attack(player, attacking, enemies):
